@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Salle des agents</title>
+<style>
+/* A billiard room: the felt under its lamp, one ball per AI, the person plays the white. */
+:root{color-scheme:light dark;--mur:#E2E9E5;--carte:#FBFDFC;--creux:#EDF2EF;--encre:#12231D;--doux:#4C625A;--trait:#C6D2CC;--appel:#BC3420;
+  --tapis:#1C5945;--bande:#123B2E;--craie:#D8EEF6;--ombre:0 14px 34px -22px rgb(6 40 28/.7);
+  --police:ui-rounded,"SF Pro Rounded","Segoe UI Variable",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--mur:#0F1A16;--carte:#192822;--creux:#22342D;--encre:#E8F0EC;--doux:#9DB3AA;--trait:#2C4138;--appel:#FF8066;--tapis:#1A513F;--bande:#0B2A20;--ombre:0 14px 34px -20px #000}}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{height:100dvh;display:grid;grid-template:"haut haut" auto "cote fil" minmax(0,1fr) "cote ecrire" auto/372px minmax(0,1fr);background:var(--mur);color:var(--encre);font:16px/1.55 var(--police)}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:3px solid var(--appel);outline-offset:2px}
+small{font-size:13px;color:var(--doux)}
+h2{font-size:15px;line-height:1.3}
+
+.haut{grid-area:haut;display:flex;align-items:center;gap:16px;padding:10px 24px 0}
+nav{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:none}
+nav button{min-height:44px;padding:0 14px;font-weight:650;white-space:nowrap;color:var(--doux);border-radius:14px}
+nav button[aria-current=page]{color:var(--encre);background:var(--carte)}
+nav i{font-style:normal;color:var(--appel);margin-left:6px}
+#chercher{width:200px;min-height:44px;border:0;border-radius:14px;background:var(--creux);padding:0 14px}
+::placeholder{color:var(--doux);opacity:1}
+
+aside{grid-area:cote;overflow-y:auto;padding:16px 8px 24px 24px;display:grid;gap:26px;align-content:start}
+.table{position:relative;height:290px;border-radius:30px;border:13px solid var(--bande);background:var(--tapis);box-shadow:inset 0 0 26px rgb(0 0 0/.42),var(--ombre);overflow:hidden;color:#fff}
+.lampe{position:absolute;inset:-50%;background:radial-gradient(closest-side,rgb(255 226 160/.24),rgb(255 226 160/.07) 48%,transparent 72%);transition:transform 1s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.table svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.table line{stroke:var(--craie);stroke-width:2.5;stroke-dasharray:1 8;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.85}
+.table line.vif{animation:craie .7s linear infinite}
+@keyframes craie{to{stroke-dashoffset:-9}}
+.place{position:absolute;transform:translate(-50%,-24px);display:grid;justify-items:center;width:84px;padding:0;color:#fff;border-radius:16px;line-height:1.2;text-align:center}
+.place:focus-visible{outline-color:#fff}
+.place b{font-size:14px;margin-top:7px;white-space:nowrap}
+.place small{color:#E2F1EA;font-size:12px;overflow-wrap:anywhere}
+.bille{--c:#888;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none;position:relative;
+  background:radial-gradient(circle at 34% 24%,rgb(255 255 255/.75),transparent 24%),radial-gradient(circle at 40% 34%,transparent 45%,rgb(0 0 0/.42)),var(--c);box-shadow:0 7px 9px -4px rgb(0 0 0/.6)}
+.bille i{font:750 12px/1 var(--police);width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#FAF8F0;color:#17211D}
+.bille.blanche{--c:#F3F0E4}.bille.blanche i{background:none;font-size:13px}
+.place[aria-pressed=true] .bille{outline:2.5px solid var(--craie);outline-offset:4px}
+.place.vide .bille{background:none;box-shadow:inset 0 0 0 2px rgb(255 255 255/.6)}.place.vide i{background:none;color:#fff}
+.pense i{animation:roule 1.1s linear infinite}
+@keyframes roule{0%{transform:translate(0,-6px)}25%{transform:translate(6px,0)}50%{transform:translate(0,6px)}75%{transform:translate(-6px,0)}100%{transform:translate(0,-6px)}}
+
+aside ul{padding:0;margin-top:6px}
+aside li{list-style:none;padding:10px 0;border-top:1px solid var(--trait);font-size:14px;overflow-wrap:anywhere}
+aside li button:not(.lien){text-align:left;width:100%;padding:0}
+.urgent{background:var(--carte);border-radius:20px;padding:16px 18px 8px;box-shadow:var(--ombre)}.urgent h2{color:var(--appel)}
+.relie{display:flex;justify-content:space-between;align-items:center;gap:10px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:10px;border-radius:10px}
+summary::-webkit-details-marker{display:none}summary::after{content:"+";margin-left:auto;font-weight:650;font-size:18px}[open]>summary::after{content:"–"}
+
+#fil{grid-area:fil;overflow-y:auto;padding:18px 28px 28px;overscroll-behavior:contain}
+#fil>*{max-width:1060px;margin:0 auto}
+.mot{display:grid;grid-template-columns:40px minmax(0,72ch);gap:2px 14px;padding:16px 0}
+.mot>.bille{width:40px;height:40px;box-shadow:none}.mot .bille i{width:22px;height:22px;font-size:11px}
+.tete{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
+.gestes{display:flex;flex-wrap:wrap;gap:0 16px}
+.lien{color:var(--doux);text-decoration:underline;text-decoration-color:var(--trait);text-underline-offset:4px;font-size:14px;min-height:36px;padding:0}
+.lien:hover{color:var(--encre)}
+.moi{scroll-margin-top:18px;background:var(--creux);border-radius:22px;padding:16px 18px;margin-block:12px!important}
+.corps{overflow-wrap:anywhere;display:grid;gap:9px;margin-top:3px;min-width:0}
+.corps.court{max-height:21em;overflow:hidden;mask:linear-gradient(#000 74%,transparent)}
+.corps h3{font-size:16px;line-height:1.35;margin-top:4px}
+.puce{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px}.puce>:first-child{color:var(--doux);min-width:9px;text-align:right}
+.corps pre,.corps code{font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--creux);border-radius:6px}
+.corps code{padding:1px 5px}.corps pre{padding:12px 14px;overflow-x:auto;border-radius:12px}
+.moi .corps pre,.moi .corps code{background:var(--carte)}
+.grille{overflow-x:auto}.grille table{border-collapse:collapse;font-size:14px}.grille td,.grille th{text-align:left;padding:6px 16px 6px 0;border-bottom:1px solid var(--trait);vertical-align:top}
+.corps blockquote{color:var(--doux);font-style:italic}
+.corps a{color:inherit;text-underline-offset:3px}
+.corps hr{border:0;border-top:1px solid var(--trait);width:100%}
+.images{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.images img{max-width:min(100%,300px);max-height:360px;border-radius:14px;display:block}
+.vise{animation:vise 1.6s ease-out}
+@keyframes vise{from{outline:3px solid var(--appel);outline-offset:6px}to{outline:3px solid transparent;outline-offset:6px}}
+
+/* One question, every answer beside the others. */
+.tour{padding:4px 0 18px}
+.avis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;align-items:start}
+.reponse{background:var(--carte);border-radius:22px;padding:16px 18px 10px;box-shadow:var(--ombre);min-width:0}
+.reponse .tete{align-items:center;margin-bottom:8px}
+.reponse .bille{width:34px;height:34px;box-shadow:none}.reponse .bille i{width:19px;height:19px;font-size:10px}
+.reponse .corps{font-size:15px}
+.reponse.creuse{background:none;box-shadow:inset 0 0 0 1.5px var(--trait)}
+.apres{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:12px}
+.jeton{min-height:44px;padding:0 16px;border-radius:22px;font-size:14px;box-shadow:inset 0 0 0 1.5px var(--trait)}
+.jeton:hover{box-shadow:inset 0 0 0 1.5px var(--doux)}
+.jeton[aria-pressed=true]{background:var(--encre);color:var(--mur);box-shadow:none}
+.rate{color:var(--appel);font-size:14px;overflow-wrap:anywhere}
+
+.accueil{padding:9vh 0 0;max-width:620px!important}
+.accueil h1{font-size:clamp(32px,5vw,50px);line-height:1.04;letter-spacing:-.025em;text-wrap:balance}
+.accueil p{margin:16px 0 24px;color:var(--doux);font-size:18px;max-width:46ch}
+.accueil .jeton{display:block;text-align:left;margin-top:8px;font-size:16px;padding:10px 18px}
+
+#ecrire{grid-area:ecrire;padding:0 28px 20px}
+.boite{max-width:1060px;margin:0 auto;background:var(--carte);border-radius:26px;padding:12px;display:grid;gap:8px;box-shadow:var(--ombre)}
+.ligne{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}
+.qui{display:flex;flex-wrap:wrap;gap:6px}
+.qui .jeton{min-height:40px}
+.mode{border:0;padding:3px;display:flex;background:var(--creux);border-radius:16px}
+.mode label{cursor:pointer;display:block}
+.mode input{position:absolute;opacity:0}
+.mode span{display:flex;align-items:center;min-height:38px;padding:0 14px;border-radius:13px;font-size:14px;color:var(--doux)}
+.mode :checked+span{background:var(--carte);color:var(--encre);font-weight:650;box-shadow:0 1px 4px rgb(0 0 0/.16)}
+.mode :focus-visible+span{outline:3px solid var(--appel)}
+textarea{width:100%;border:0;background:none;resize:none;padding:6px 8px;min-height:44px;max-height:32dvh;border-radius:12px}
+#aide{padding:0 8px}
+.gauche{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center}
+.gauche label{display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--encre)}
+.photo{min-height:44px;padding:0 8px;font-size:14px;color:var(--doux)}
+.envoyer{background:var(--encre);color:var(--mur);font-weight:650;min-height:48px;padding:0 24px;border-radius:24px;transition:transform .12s}
+.envoyer:active{transform:scale(.97)}
+.envoyer:disabled{opacity:.4;cursor:default}
+.erreur{color:var(--appel);font-size:14px;padding:0 8px}.erreur:empty{display:none}
+
+/* The work plan: one station per AI, what is on it now, what comes next. */
+#plan{grid-area:fil/fil/ecrire/fil;overflow-y:auto;padding:18px 28px 32px}
+#plan>*{max-width:1060px;margin:0 auto}
+.travail h1{font-size:clamp(24px,3vw,34px);line-height:1.12;letter-spacing:-.02em;text-wrap:balance;max-width:28ch;overflow-wrap:anywhere}
+.travail code{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--doux);overflow-wrap:anywhere;display:block;margin-top:8px}
+.avance{height:8px;border-radius:4px;background:var(--creux);margin:18px 0 8px;overflow:hidden}
+.avance i{display:block;height:100%;width:100%;background:var(--tapis);transform-origin:left;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-color-scheme:dark){.avance i{background:#4FA584}}
+.postes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;align-items:start;margin-block:22px 30px!important}
+.poste{min-width:0}.poste>.tete{align-items:center;gap:10px;margin-bottom:10px;min-height:40px}
+.poste .bille{width:36px;height:36px;box-shadow:none}.poste .bille i{width:20px;height:20px;font-size:10px}
+.tache{border-radius:18px;padding:13px 16px 6px;margin-bottom:8px;box-shadow:inset 0 0 0 1.5px var(--trait);font-size:15px;overflow-wrap:anywhere}
+.tache.vive{background:var(--carte);box-shadow:var(--ombre);padding:16px 18px 8px;font-size:16px}
+.tache code{font:12.5px/1.6 ui-monospace,Menlo,Consolas,monospace;background:var(--creux);border-radius:6px;padding:2px 7px;display:inline-block;margin-top:6px}
+.tache .tete{justify-content:space-between}
+.finies li{list-style:none;display:grid;grid-template-columns:34px minmax(0,72ch);gap:12px;padding:12px 0;border-top:1px solid var(--trait)}
+.finies ul{padding:0;margin-top:8px}.finies .bille{width:34px;height:34px;box-shadow:none}.finies .bille i{width:19px;height:19px;font-size:10px}
+#lancer{display:grid;gap:14px;margin-top:28px!important}#lancer>*{max-width:620px}
+#lancer label,dialog label.champ{display:grid;gap:5px;font-weight:650;font-size:15px}
+.champ-texte{background:var(--carte);border:0;border-radius:14px;min-height:48px;padding:10px 14px;width:100%;font-weight:400}
+textarea.champ-texte{min-height:96px;resize:vertical}dialog .champ-texte{background:var(--creux)}
+.equipe{display:grid;gap:0;margin-top:8px;max-width:620px}
+.equipe .relie{padding:10px 0;border-top:1px solid var(--trait)}
+.relie .bille{width:36px;height:36px;box-shadow:none;flex:none}.relie .bille i{width:20px;height:20px;font-size:10px}.relie .qui-est{display:flex;gap:12px;align-items:center;min-width:0}.relie .gestes{flex-wrap:wrap;justify-content:flex-end}
+.lettre{margin-left:auto;font-weight:650;color:var(--doux)}
+details.pourquoi summary{min-height:32px;font-size:14px;color:var(--doux);display:inline-flex}details.pourquoi summary::after{font-size:14px}
+details.pourquoi pre{white-space:pre-wrap;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;max-height:12em;overflow:auto}
+
+dialog{margin:auto;width:min(440px,calc(100% - 32px));border:0;border-radius:26px;padding:24px;background:var(--carte);color:var(--encre)}
+dialog::backdrop{background:rgb(3 20 14/.6)}
+dialog form{display:grid;gap:16px}
+dialog h2{font-size:22px}
+dialog input[type=text]{background:var(--creux);border:0;border-radius:14px;min-height:48px;padding:0 14px;width:100%;margin-top:4px}
+dialog fieldset{border:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}
+dialog fieldset label{display:flex;gap:8px;align-items:center;min-height:44px}
+
+@media (max-width:860px){
+  body{height:auto;min-height:100dvh;grid-template:"haut" auto "cote" auto "fil" 1fr "ecrire" auto/minmax(0,1fr)}
+  .haut{padding:8px 12px 0;gap:8px;flex-wrap:wrap}.haut nav{flex-basis:100%}#vue{flex:1}#chercher{width:116px}#plan{grid-area:fil;padding:16px 14px 28px;overflow:visible}
+  aside{padding:10px 12px 0;gap:10px;overflow:visible}
+  .table{height:244px;border-width:10px;border-radius:26px}
+  aside .calme{display:none}
+  #fil{padding:10px 14px 20px;overflow:visible}
+  .mot{grid-template-columns:34px minmax(0,1fr);gap:2px 10px}.mot>.bille{width:34px;height:34px}
+  #ecrire{position:sticky;bottom:0;padding:0 8px 8px}
+  .boite{border-radius:22px;padding:8px}
+  .qui{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.qui .jeton{white-space:nowrap}
+  .ligne:first-child{display:grid;grid-template-columns:minmax(0,1fr)}.boite .mode label,#vue label{flex:1}.mode span{justify-content:center;padding:0 6px}
+  .ligne:last-of-type{flex-wrap:nowrap}.envoyer{padding:0 18px}
+  .boite:not(:focus-within) :is(.mode,#aide){display:none}
+  .accueil{padding-top:20px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="haut"><nav id="salles" aria-label="Salles"></nav><fieldset class="mode" id="vue" aria-label="Que veux-tu voir ?"><label><input type="radio" name="vue" value="plan"><span>Plan de travail</span></label><label><input type="radio" name="vue" value="fil" checked><span>Discussion</span></label></fieldset><input type="search" id="chercher" aria-label="Chercher dans la salle" placeholder="Chercher"></div>
+<aside>
+  <div class="table" role="group" aria-label="La table : touche une IA pour lui écrire"><div class="lampe" id="lampe"></div><svg id="craie" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div id="places"></div></div>
+  <section class="urgent" id="pourmoi" hidden><h2>On t’attend</h2><ul></ul></section>
+  <section class="calme" id="attentes" hidden><h2>Réponses attendues</h2><ul></ul></section>
+  <section class="calme" id="zones" hidden><h2>Qui travaille où</h2><ul></ul></section>
+  <details id="discussions"><summary><h2>Relier tes discussions</h2><small></small></summary><small>Tes vraies discussions, avec tout ce qu’elles savent déjà.</small><ul></ul><button type="button" class="lien" id="supprimer" hidden>Supprimer cette salle</button></details>
+</aside>
+<main id="fil" tabindex="0" aria-label="Messages"></main>
+<main id="plan" hidden aria-label="Plan de travail">
+  <div id="etabli"></div>
+  <form id="lancer" autocomplete="off">
+    <label>Qu’est-ce que vous allez faire ?<textarea class="champ-texte" id="but" required maxlength="8000" placeholder="La page de mon restaurant : le menu, les horaires et un bouton pour réserver"></textarea></label>
+    <label>Dans quel dossier ?<input class="champ-texte" type="text" id="dossier" required placeholder="~/Documents/mon-projet" spellcheck="false"></label>
+    <label>Qui répartit les tâches ?<select class="champ-texte" id="chef" required></select></label>
+    <p class="erreur" id="erreur-travail" role="alert"></p>
+    <div class="ligne"><button type="button" class="photo" id="pas-la" hidden>Annuler</button><button class="envoyer">Lancer le travail</button></div>
+  </form>
+  <section class="finies" id="finies" hidden><h2>Fini</h2><ul></ul></section>
+</main>
+<form id="ecrire" autocomplete="off">
+  <div class="boite">
+    <div class="ligne">
+      <div class="qui" id="qui" role="group" aria-label="Destinataires"></div>
+      <fieldset class="mode" aria-label="Comment veux-tu ta réponse ?"><label><input type="radio" name="mode" value="later"><span>Message</span></label><label><input type="radio" name="mode" value="now" checked><span>Avis immédiat</span></label></fieldset>
+    </div>
+    <div id="reponse" hidden><small></small> <button type="button" class="lien">Annuler</button></div>
+    <textarea id="texte" rows="1" aria-label="Ton message" aria-describedby="aide"></textarea>
+    <small id="aide" role="status"></small>
+    <p class="erreur" id="erreur" role="alert"></p>
+    <div class="ligne"><span class="gauche"><button type="button" class="photo" id="photo">Ajouter une image</button><small id="nombre"></small><label id="attendre" hidden><input type="checkbox" id="question"> J’attends une réponse</label></span><button class="envoyer" title="Cmd ou Ctrl + Entrée">Envoyer</button></div>
+    <input type="file" id="fichier" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+  </div>
+</form>
+<dialog id="ajout" aria-labelledby="ajout-titre">
+  <form method="dialog">
+    <h2 id="ajout-titre">Ajouter une tâche</h2>
+    <label class="champ">Quoi ?<textarea class="champ-texte" id="quoi" required maxlength="2000"></textarea></label>
+    <label class="champ">Pour qui ?<select class="champ-texte" id="pour"></select></label>
+    <label class="champ">Fichier réservé pendant la tâche (facultatif)<input class="champ-texte" type="text" id="zone" placeholder="page.html#menu" spellcheck="false"></label>
+    <p class="erreur" id="erreur-tache" role="alert"></p>
+    <div class="ligne"><button type="button" class="photo" id="annuler-tache">Annuler</button><button class="envoyer">Ajouter</button></div>
+  </form>
+</dialog>
+<dialog id="nouvelle" aria-labelledby="nouveau-titre">
+  <form method="dialog">
+    <h2 id="nouveau-titre">Nouvelle salle</h2>
+    <label>Son sujet<input type="text" id="sujet" maxlength="60" required placeholder="Mes vidéos"></label>
+    <fieldset id="membres"><legend>Qui en fait partie ?</legend></fieldset>
+    <p class="erreur" id="erreur-salle" role="alert"></p>
+    <div class="ligne"><button type="button" class="photo" id="annuler">Annuler</button><button class="envoyer">Créer la salle</button></div>
+  </form>
+</dialog>
+<script>
+const english = document.documentElement.lang === "en";
+const tr = (fr, en) => english ? en : fr;
+// The words written in the page above; those written by this script carry both languages where they stand.
+const ENGLISH = {"Salles": "Rooms", "Que veux-tu voir ?": "What do you want to see?", "Plan de travail": "Work plan", "Discussion": "Conversation", "Chercher dans la salle": "Search this room", "Chercher": "Search", "La table : touche une IA pour lui écrire": "The table: touch an AI to write to it", "On t’attend": "Waiting for you", "Réponses attendues": "Answers expected", "Qui travaille où": "Who works where", "Relier tes discussions": "Link your conversations", "Tes vraies discussions, avec tout ce qu’elles savent déjà.": "Your real conversations, with all they already know.", "Supprimer cette salle": "Delete this room", "Messages": "Messages", "Qu’est-ce que vous allez faire ?": "What are you going to make together?", "La page de mon restaurant : le menu, les horaires et un bouton pour réserver": "My restaurant’s page: the menu, the opening hours and a booking button", "Dans quel dossier ?": "In which folder?", "~/Documents/mon-projet": "~/Documents/my-project", "Qui répartit les tâches ?": "Who splits the work?", "Annuler": "Cancel", "Lancer le travail": "Start the work", "Fini": "Done", "Destinataires": "Recipients", "Comment veux-tu ta réponse ?": "How do you want your answer?", "Message": "Message", "Avis immédiat": "Instant opinion", "Ton message": "Your message", "Ajouter une image": "Add an image", "J’attends une réponse": "I expect an answer", "Cmd ou Ctrl + Entrée": "Cmd or Ctrl + Enter", "Envoyer": "Send", "Ajouter une tâche": "Add a task", "Quoi ?": "What?", "Pour qui ?": "For whom?", "Fichier réservé pendant la tâche (facultatif)": "File reserved during the task (optional)", "Ajouter": "Add", "Nouvelle salle": "New room", "Son sujet": "Its topic", "Mes vidéos": "My videos", "Qui en fait partie ?": "Who is in it?", "Créer la salle": "Create the room"};
+if (english) {
+  const swap = (text) => { const key = text.trim(); return ENGLISH[key] ? text.replace(key, ENGLISH[key]) : text; };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) if (walk.currentNode.parentNode.tagName !== "SCRIPT") walk.currentNode.data = swap(walk.currentNode.data);
+  for (const n of document.body.querySelectorAll("*")) for (const k of ["aria-label", "placeholder", "title"]) if (n.hasAttribute(k)) n.setAttribute(k, swap(n.getAttribute(k)));
+}
+const gone = tr("La Salle ne répond plus. Dis à ton IA « ouvre la Salle ».", "La Salle is not answering any more. Tell your AI “open La Salle”.");
+const $ = (id) => document.getElementById(id);
+// Everything is written as text, never as HTML: a message cannot act on this page.
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n; };
+const btn = (className, text, onclick) => el("button", { type: "button", className, onclick }, text);
+const current = () => location.hash.slice(1) || "principale";
+const send = async (path, body) => {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Salle": "1" }, body: JSON.stringify({ salle: current(), ...body }) }), text = await r.text();
+  if (!r.ok) throw new Error(text);
+  return text;
+};
+const still = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+const later = () => document.querySelector("[name=mode]:checked").value === "later";
+let data = null, last = "", to = new Set(["tous"]), re = null, images = [], open = new Set(), first = true, seen = 0, find = "", view = null, cut = false, restart = false;
+
+const me = () => data.personne.toLowerCase();
+const name = (k) => k === "tous" ? tr("tous", "all") : k === me() ? data.personne : data.agents.find((a) => a.cle === k)?.nom ?? k;
+const and = (names) => names.length > 1 ? `${names.slice(0, -1).join(", ")} ${tr("et", "and")} ${names.at(-1)}` : names[0] ?? "";
+const hour = (t) => { const d = new Date(t * 1000), today = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString(tr("fr", "en"), today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+const since = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`; };
+const COLOURS = ["#2A5DAE", "#D9A514", "#7A4699", "#C93A2B", "#D9702B", "#2C8C74", "#7D2A3A"];
+function ball(k) {
+  const words = name(k).split(/\s+/), n = el("span", { className: "bille" + (k === me() ? " blanche" : ""), ariaHidden: "true" }, el("i", {}, words[1] ? words[0][0].toUpperCase() + words[1][0].toUpperCase() : name(k)[0].toUpperCase() + name(k).slice(1, 2)));
+  const i = data.tous_agents.findIndex((a) => a.cle === k); // the same colour in every room
+  if (i >= 0) n.style.setProperty("--c", COLOURS[i % COLOURS.length]);
+  return n;
+}
+
+// Redraw only what changed: a selection, a focus or an open image survives the next check.
+const drawn = new WeakMap();
+function keep(parent, items) {
+  const old = new Map([...parent.children].map((n) => [n.dataset.k, n]));
+  let at = parent.firstChild;
+  for (const [key, sign, make] of items) {
+    let n = old.get(String(key)); old.delete(String(key));
+    if (!n || drawn.get(n) !== sign) {
+      const fresh = make(); fresh.dataset.k = key; drawn.set(fresh, sign);
+      if (n) { const focused = n === document.activeElement; if (at === n) at = fresh; n.replaceWith(fresh); if (focused) fresh.focus(); }
+      n = fresh;
+    }
+    if (n === at) at = at.nextSibling; else parent.insertBefore(n, at);
+  }
+  for (const n of old.values()) n.remove();
+}
+
+// The little formatting AIs write, built node by node.
+function inline(text) {
+  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>)\]]+)/).map((part) => {
+    if (/^`.+`$/.test(part)) return el("code", {}, part.slice(1, -1));
+    if (/^\*\*.+\*\*$/.test(part)) return el("b", {}, part.slice(2, -2));
+    const link = part.match(/^\[(.+)\]\((https?:.+)\)$/) || (/^https?:/.test(part) ? [part, part, part] : null);
+    return link ? el("a", { href: link[2], title: link[2], target: "_blank", rel: "noopener noreferrer" }, link[1]) : part;
+  });
+}
+function table(rows) {
+  const cells = rows.filter((l) => !/^[\s|:-]+$/.test(l)).map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+  return el("div", { className: "grille", tabIndex: 0 }, el("table", {}, ...cells.map((r, i) => el("tr", {}, ...r.map((c) => el(i ? "td" : "th", {}, ...inline(c)))))));
+}
+function rich(text) {
+  const out = [], lines = text.split("\n").filter((l) => !/^(Ta suite est débloquée\. |Your next task is unblocked\. )?(Lance : .*suivante|Run: .*next) \S+$/.test(l) && !/\/pieces\/[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(l)); // shown as images
+  let para = [];
+  const flush = () => { if (para.length) out.push(el("p", {}, ...para.flatMap((l, i) => i ? [el("br"), ...inline(l)] : inline(l)))); para = []; };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]; let m;
+    if (/^\s*```/.test(l)) { flush(); const code = []; while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]); out.push(el("pre", { tabIndex: 0 }, code.join("\n"))); }
+    else if (/^\s*\|.*\|\s*$/.test(l)) { flush(); const rows = [l]; while (/^\s*\|/.test(lines[i + 1] ?? "")) rows.push(lines[++i]); out.push(table(rows)); }
+    else if ((m = l.match(/^#{1,6}\s+(.+)/))) { flush(); out.push(el("h3", {}, ...inline(m[1]))); }
+    else if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { flush(); out.push(el("hr")); }
+    else if ((m = l.match(/^(\s*)([-*•]|\d+[.)])\s+(.+)/))) { flush(); const p = el("div", { className: "puce" }, el("span", {}, /\d/.test(m[2]) ? m[2] : "•"), el("span", {}, ...inline(m[3]))); p.style.marginLeft = Math.min(m[1].length, 8) * 6 + "px"; out.push(p); }
+    else if ((m = l.match(/^>\s?(.*)/))) { flush(); out.push(el("blockquote", {}, ...inline(m[1]))); }
+    else if (l.trim()) para.push(l); else flush();
+  }
+  flush();
+  return out;
+}
+
+function go(id) {
+  if (view !== "fil") { show("fil"); draw(); }
+  if (!$("m" + id)) { find = $("chercher").value = ""; draw(); }
+  const m = $("m" + id); if (!m) return;
+  m.scrollIntoView({ block: "center", behavior: still() ? "auto" : "smooth" });
+  m.classList.remove("vise"); void m.offsetWidth; m.classList.add("vise");
+}
+function answer(m) {
+  re = m.id; to = new Set([m.de]);
+  // To an immediate answer, immediately; to a conversation, in that conversation.
+  document.querySelector(`[name=mode][value=${m.direct ? "now" : "later"}]`).checked = true;
+  drawTo(); $("texte").focus();
+}
+function free() { if (!re) cut = true; re = null; drawTo(); }
+function choose(k) {
+  if (k === "tous") to = new Set(["tous"]);
+  else { to.delete("tous"); to.has(k) ? to.delete(k) : to.add(k); if (!to.size) to.add("tous"); }
+  if (view !== "fil") show("fil");
+  drawTo(); drawTable();
+}
+const chosen = () => data.agents.filter((a) => to.has("tous") || to.has(a.cle));
+
+function drawTo() {
+  keep($("qui"), ["tous", ...data.agents.map((a) => a.cle)].map((k) => [k, name(k) + to.has(k), () => {
+    const b = btn("jeton", k === "tous" ? tr("Toutes", "All") : name(k), () => choose(k)); b.ariaPressed = String(to.has(k)); return b;
+  }]));
+  const all = chosen(), ready = all.filter((a) => a.appel), wait = later();
+  const lost = wait ? all.filter((a) => !a.place) : all.filter((a) => !a.appel);
+  const names = lost.map((a) => a.nom), many = names.length > 1;
+  const help = wait
+    ? (names.length ? tr(`${and(names)} ${many ? "n’ont" : "n’a"} pas encore de discussion reliée ici : ton message ${many ? "les " : "l’"}attendra.`, `${and(names)} ${many ? "have" : "has"} no linked conversation here yet: your message will wait.`) : tr("Tes discussions reliées le liront à leur prochain passage.", "Your linked conversations will read it on their next visit."))
+    : [names.length && tr(`${and(names)} ne ${many ? "peuvent" : "peut"} pas répondre d’ici.`, `${and(names)} cannot answer from here.`),
+      ...[[ready.filter((a) => a.memoire), tr("avec toute la mémoire de sa discussion", "with all its conversation remembers"), tr("avec toute la mémoire de leur discussion", "with all their conversations remember")], [ready.filter((a) => !a.memoire), ...Array(2).fill(tr("en ne sachant que ce qui s’est dit sur ce sujet", "knowing only what was said on this topic"))]].map(([who, one, more]) => who.length && `${and(who.map((a) => a.nom))} ${who.length > 1 ? tr("répondent", "answer") : tr("répond", "answers")} ${who.length > 1 ? more : one}.`),
+      ready.length && tr("Chaque réponse compte dans ton abonnement.", "Each answer counts towards your plan.")].filter(Boolean).join(" ");
+  if ($("aide").textContent !== help) $("aide").textContent = help;
+  $("attendre").hidden = !wait;
+  $("texte").placeholder = wait ? tr("Laisse un message à tes discussions", "Leave a message for your conversations") : ready.length > 1 ? tr(`Ta question, posée à ${ready.length} IA`, `Your question, for ${ready.length} AIs`) : tr("Ta question", "Your question");
+  const go = $("ecrire").querySelector(".envoyer");
+  go.textContent = wait ? tr("Envoyer", "Send") : ready.length > 1 ? tr(`Demander à ${ready.length} IA`, `Ask ${ready.length} AIs`) : tr("Demander", "Ask") + (ready[0] ? tr(" à ", " ") + ready[0].nom : "");
+  go.disabled = !wait && !ready.length;
+  const on = subject(), q = on && data.messages.find((m) => m.id === on);
+  $("reponse").hidden = !on;
+  if (on) { $("reponse").firstElementChild.textContent = re ? tr("Tu réponds à ", "Answering ") + `${name(q?.de ?? "")} (#${on})` : tr("Suite de", "Following on from") + ` « ${(q?.texte ?? "").split("\n")[0].slice(0, 60)} »`; $("reponse").lastElementChild.textContent = re ? tr("Annuler", "Cancel") : tr("Nouveau sujet", "New topic"); }
+}
+// A new question goes on with the last one, unless told otherwise: the AIs keep the thread.
+const subject = () => re ?? (cut || later() ? null : data.messages.findLast((m) => m.de === me() && m.direct && m.question)?.id ?? null);
+
+function spots() { // where each ball sits, in % of the felt
+  const n = data.agents.length, at = { [me()]: [50, 72] };
+  data.agents.forEach((a, i) => { const t = n > 1 ? i / (n - 1) * 2 - 1 : 0; at[a.cle] = n > 5 ? [50 + 38 * t, i % 2 ? 46 : 14] : [50 + (n < 3 ? 24 : 37) * t, 14 + 12 * t * t]; });
+  return at;
+}
+const thinking = (k) => data.encours.some((c) => c.agent === k);
+function drawTable() {
+  const at = spots();
+  keep($("places"), [...data.agents, { cle: me() }].map((a) => {
+    const mine = a.cle === me(), zone = data.zones.find((z) => z.agent === a.cle), task = data.taches.find((t) => t.etat === "encours" && t.agent === a.cle), busy = thinking(a.cle), on = !mine && to.has(a.cle);
+    const what = mine ? "" : busy ? tr("réfléchit", "thinking") : task ? tr(`sur T${task.id}`, `on T${task.id}`) : zone ? tr("occupée", "busy") : a.a_lire ? tr(`${a.a_lire} à lire`, `${a.a_lire} to read`) : a.place ? tr("reliée", "linked") : a.appel ? tr("prête", "ready") : tr("pas reliée", "not linked");
+    return [a.cle, JSON.stringify([name(a.cle), what, on, at[a.cle], zone]), () => {
+      const n = el(mine ? "div" : "button", { className: "place" + (busy ? " pense" : "") + (!mine && !a.place && !a.appel ? " vide" : "") }, ball(a.cle), el("b", {}, mine ? tr("Toi", "You") : a.nom), what ? el("small", {}, what) : null);
+      n.style.left = at[a.cle][0] + "%"; n.style.top = `calc(${at[a.cle][1]}% + 12px)`;
+      if (!mine) { n.type = "button"; n.ariaPressed = String(on); n.onclick = () => choose(a.cle); if (zone) n.title = tr(`Travaille sur ${zone.zone}`, `Working on ${zone.zone}`); }
+      return n;
+    }];
+  }));
+  // A chalk line from whoever waits to whoever is awaited.
+  const lines = new Map(), under = (k) => at[k][1] + (k === me() ? 0 : 29); // below the name, not across it
+  for (const w of data.attentes) if (at[w.de] && at[w.a]) lines.set(w.de + ">" + w.a, [w.de, w.a, false]);
+  for (const c of data.encours) lines.set(me() + ">" + c.agent, [me(), c.agent, true]);
+  $("craie").replaceChildren(...[...lines.values()].map(([a, b, live]) => {
+    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    Object.entries({ x1: at[a][0], y1: under(a), x2: at[b][0], y2: under(b), class: live ? "vif" : "" }).forEach(([k, v]) => l.setAttribute(k, v));
+    return l;
+  }));
+  // The lamp leans over whoever thinks, or spoke last.
+  const lit = data.encours.length ? data.encours.map((c) => c.agent) : [data.messages.at(-1)?.de ?? me()];
+  const x = lit.reduce((s, k) => s + (at[k]?.[0] ?? 50), 0) / lit.length, y = lit.reduce((s, k) => s + (at[k]?.[1] ?? 50), 0) / lit.length;
+  $("lampe").style.transform = `translate(${(x - 50) / 2}%,${(y - 50) / 2}%)`;
+}
+function knock(k, dx, dy) {
+  const b = $("places").querySelector(`[data-k="${CSS.escape(k)}"] .bille`);
+  if (b && !still()) b.animate([{ transform: "none" }, { transform: `translate(${dx}px,${dy}px)`, easing: "cubic-bezier(.3,0,.2,1)" }, { transform: "none" }], { duration: 620, easing: "cubic-bezier(.1,.7,.3,1)" });
+}
+
+function words(m) {
+  const long = m.texte.length > 1100 && !open.has(m.id), body = el("div", { className: "corps" + (long ? " court" : "") }, ...rich(m.texte)), extra = [];
+  if (long) extra.push(btn("lien", tr("Tout lire", "Read all"), () => { open.add(m.id); draw(); }));
+  return [body, extra];
+}
+const copy = (m) => { const b = btn("lien", tr("Copier", "Copy"), async () => { await navigator.clipboard.writeText(m.texte); b.textContent = tr("Copié", "Copied"); setTimeout(() => { b.textContent = tr("Copier", "Copy"); }, 1500); }); return b; };
+const wipe = (m) => btn("lien", tr("Effacer", "Erase"), () => { if (confirm(m.direct && m.question ? tr("Effacer cette question et ses réponses ? C’est définitif.", "Erase this question and its answers? This cannot be undone.") : tr("Effacer ce message ? C’est définitif.", "Erase this message? This cannot be undone."))) act("/effacer", { id: m.id }); });
+const pics = (m) => m.images.length ? el("div", { className: "images" }, ...m.images.map((f) => { const src = `/pieces/${f}?salle=${current()}`; return el("a", { href: src, target: "_blank" }, el("img", { src, alt: tr("Image jointe", "Attached image"), loading: "lazy" })); })) : null;
+function row(m) {
+  const mine = m.de === me(), [body, extra] = words(m);
+  const link = m.re ? btn("lien", tr(`à propos de #${m.re}`, `about #${m.re}`), () => go(m.re)) : null;
+  return el("article", { id: "m" + m.id, className: "mot" + (mine ? " moi" : "") }, ball(m.de), el("div", {},
+    el("div", { className: "tete" }, el("b", {}, name(m.de)), m.direct && !m.question ? el("small", { title: tr("Une discussion ouverte juste pour cette question : elle ne connaît pas ta discussion habituelle.", "A conversation opened just for this question: it does not know your usual one.") }, m.direct === 2 ? tr("avis immédiat, avec sa mémoire", "instant opinion, with its memory") : tr("avis immédiat", "instant opinion")) : null, el("small", {}, tr(`à ${and(m.a.map(name))}, ${hour(m.le)}, #${m.id}`, `to ${and(m.a.map(name))}, ${hour(m.le)}, #${m.id}`)), link),
+    body, pics(m), el("div", { className: "gestes" }, ...extra, ...(mine ? [] : [btn("lien", tr("Répondre", "Reply"), () => answer(m))]), copy(m), wipe(m))));
+}
+async function act(path, body) { $("erreur").textContent = ""; try { await send(path, body); await tick(); } catch (x) { $("erreur").textContent = x.message; } }
+function round(q, got) {
+  const cells = q.a.map((k, i) => {
+    const m = got.find((x) => x.de === k), run = data.encours.find((c) => c.id === q.id && c.agent === k), bad = data.echecs.find((c) => c.id === q.id && c.agent === k);
+    const cell = el("article", { className: "reponse" + (m ? "" : " creuse") + (run ? " pense" : "") }), head = el("div", { className: "tete" }, ball(k), el("b", {}, name(k)), m?.direct === 2 ? el("small", { title: tr("Une copie de sa discussion a répondu. L’originale n’a pas bougé, elle verra la réponse à son prochain passage.", "A copy of its conversation answered. The original did not move; it will see the answer on its next visit.") }, tr("avec sa mémoire", "with its memory")) : null, q.a.length > 1 && m ? el("span", { className: "lettre", title: tr("Son nom pendant une comparaison", "Its name during a comparison") }, String.fromCharCode(65 + i)) : null);
+    cell.append(head);
+    if (m) { const [body, extra] = words(m); cell.id = "m" + m.id; cell.append(body, el("div", { className: "gestes" }, ...extra, btn("lien", tr("Répondre", "Reply"), () => answer(m)), copy(m))); }
+    else if (run) { const t = el("small", {}, since(run.depuis)); t.dataset.depuis = run.depuis; head.append(t); cell.append(el("p", {}, tr("Réfléchit", "Thinking")), btn("lien", tr("Arrêter", "Stop"), () => act("/arreter", { id: q.id, agent: k }))); }
+    else cell.append(...[el("p", { className: "rate" }, bad ? bad.raison : tr("La réponse n’est pas arrivée.", "The answer did not arrive.")), bad?.detail ? el("details", { className: "pourquoi" }, el("summary", {}, tr("Voir le détail", "See the details")), el("pre", {}, bad.detail)) : null, btn("lien", tr("Redemander", "Ask again"), () => act("/relancer", { id: q.id, agent: k }))].filter(Boolean));
+    return cell;
+  });
+  const busy = data.encours.some((c) => c.id === q.id), judges = data.agents.filter((a) => a.appel);
+  const after = got.length > 1 && !busy ? el("div", { className: "apres" }, el("small", {}, tr("Faire comparer les réponses par", "Have the answers compared by")), ...judges.map((a) => btn("jeton", a.nom, () => { first = true; act("/dire", { a: a.cle, texte: data.comparer, re: q.id, maintenant: true }); }))) : null;
+  return el("section", { className: "tour" }, row(q), el("div", { className: "avis" }, ...cells), after);
+}
+function welcome() {
+  const ready = data.agents.filter((a) => a.appel).map((a) => a.nom);
+  const start = (t) => btn("jeton", t, () => { $("texte").value = t + " "; $("texte").focus(); });
+  return el("div", { className: "accueil" }, el("h1", {}, tr("Pose ta question une fois.", "Ask your question once.")), el("p", {}, ready.length > 1 ? tr(`${and(ready)} y répondent en même temps, sans se copier. Tu compares, et c’est toi qui tranches.`, `${and(ready)} answer at the same time, without copying each other. You compare, and you decide.`) : ready.length ? tr(`${ready[0]} répond ici. Avec une deuxième IA, tu pourras comparer leurs réponses.`, `${ready[0]} answers here. With a second AI, you can compare their answers.`) : tr("L’avis immédiat demande une IA qui marche dans le terminal : claude, codex ou agy. Tes discussions reliées, non : écris-leur avec « Message ».", "Instant opinions need an AI that works in a terminal: claude, codex or agy. Your linked conversations do not: write to them with “Message”.")),
+    ...(ready.length ? [tr("Trouve la faille dans mon idée :", "Find the flaw in my idea:"), tr("Quelle option choisirais-tu, et pourquoi ?", "Which option would you choose, and why?"), tr("Relis ce texte et dis-moi ce qui cloche :", "Read this text and tell me what is off:")].map(start) : []));
+}
+
+function linkRow(a) {
+  const b = a.place ? btn("lien", tr("Libérer", "Unlink"), () => { if (confirm(tr(`Détacher la discussion de ${a.nom} ? Une autre pourra prendre sa place.`, `Unlink ${a.nom}’s conversation? Another one can then take its seat.`))) act("/liberer", { agent: a.cle }); }) : btn("lien", tr("Relier", "Link"), () => invite(a, b));
+  const ring = a.place && a.sonnette ? btn("lien", a.sonne ? tr("Couper la sonnette", "Turn the bell off") : tr("Activer la sonnette", "Turn the bell on"), () => act("/sonner", { agent: a.cle, oui: !a.sonne })) : null;
+  if (ring) ring.title = tr("La sonnette écrit dans sa discussion quand un message ou une tâche l’attend.", "The bell writes into its conversation when a message or a task is waiting.");
+  return el("li", { className: "relie" }, el("span", { className: "qui-est" }, ball(a.cle), el("span", {}, el("b", {}, a.nom), el("br"), !a.place ? tr("pas reliée", "not linked") : a.sonne ? tr("reliée, sonnette activée", "linked, bell on") : tr("reliée", "linked"))), el("span", { className: "gestes" }, ring, b));
+}
+function card(t) {
+  const live = t.etat === "encours", time = live ? el("small", {}, since(t.le)) : null;
+  if (time) time.dataset.depuis = t.le;
+  const undo = live ? btn("lien", tr("Remettre sur le plan", "Put back on the plan"), () => { if (confirm(tr(`Reprendre T${t.id} à ${name(t.agent)} ? Préviens sa discussion : elle est peut-être en plein travail.`, `Take T${t.id} back from ${name(t.agent)}? Tell its conversation: it may be in the middle of it.`))) act("/lacher", { id: t.id }); }) : btn("lien", tr("Retirer", "Remove"), () => act("/oter", { id: t.id }));
+  return el("article", { className: "tache" + (live ? " vive" : "") }, el("div", { className: "tete" }, el("small", {}, `T${t.id}`), time ?? (t.bloque.length ? el("small", {}, `${tr("attend", "waits for")} ${and(t.bloque.some((b) => /^T\d+$/.test(b)) ? t.bloque.filter((b) => /^T\d+$/.test(b)) : t.bloque)}`) : null)), el("p", {}, ...inline(t.titre)), t.zone ? el("code", {}, t.zone) : null, el("div", { className: "gestes" }, undo));
+}
+function drawPlan() {
+  const tasks = data.taches, done = tasks.filter((t) => t.etat === "fini"), started = Boolean(data.but || tasks.length), linked = data.agents.filter((a) => a.place);
+  const stations = data.agents.filter((a) => a.place || tasks.some((t) => t.agent === a.cle && t.etat !== "fini")), free = tasks.filter((t) => t.etat === "libre" && !t.agent);
+  const sign = JSON.stringify([data.but, data.dossier, tasks, data.agents, restart]);
+  keep($("etabli"), [["tout", sign, () => {
+    if (!started || restart) return el("div", { className: "accueil" }, el("h1", {}, tr("Un travail, plusieurs mains.", "One job, many hands.")), el("p", {}, tr("Tes discussions se partagent les tâches et avancent en même temps, dans le même dossier. L’une fait le menu pendant que l’autre fait les horaires.", "Your conversations share the tasks and move forward at the same time, in the same folder. One writes the menu while the other writes the opening hours.")), el("h2", {}, linked.length ? `${linked.length} ${linked.length > 1 ? tr("discussions reliées", "conversations linked") : tr("discussion reliée", "conversation linked")}` : tr("D’abord, relie tes discussions", "First, link your conversations")), el("ul", { className: "equipe", style: "padding:0;list-style:none" }, ...data.agents.map(linkRow)));
+    return el("div", {},
+      el("header", { className: "travail" }, el("h1", {}, (data.but || tr("Plan de travail", "Work plan")).split("\n")[0]), data.dossier ? el("code", {}, data.dossier) : null,
+        tasks.length ? el("div", { className: "avance", role: "progressbar", ariaValueNow: String(done.length), ariaValueMax: String(tasks.length), ariaLabel: tr("Tâches finies", "Tasks done") }, Object.assign(el("i"), { style: `transform:scaleX(${done.length / tasks.length})` })) : null,
+        el("div", { className: "ligne" }, el("small", {}, tasks.length ? tr(`${done.length} ${done.length > 1 ? "finies" : "finie"} sur ${tasks.length}`, `${done.length} of ${tasks.length} done`) : tr("Le travail est parti. Les tâches arrivent dès que ta discussion a réparti.", "The work has started. Tasks appear as soon as your conversation has split them.")), el("span", { className: "gestes" }, btn("lien", tr("Ajouter une tâche", "Add a task"), newTask), btn("lien", tr("Nouveau travail", "New job"), () => { restart = true; draw(); })))),
+      el("div", { className: "postes" }, ...stations.map((a) => {
+        const mine = tasks.filter((t) => t.agent === a.cle && t.etat !== "fini").sort((x, y) => (y.etat === "encours") - (x.etat === "encours")), ended = done.filter((t) => t.agent === a.cle).length;
+        return el("section", { className: "poste" }, el("div", { className: "tete" }, ball(a.cle), el("b", {}, a.nom), ended ? el("small", {}, tr(`${ended} ${ended > 1 ? "finies" : "finie"}`, `${ended} done`)) : null), ...(mine.length ? mine.map(card) : [el("small", {}, tr("Rien sur son poste.", "Nothing at its station."))]));
+      }), free.length ? el("section", { className: "poste" }, el("div", { className: "tete" }, el("b", {}, tr("À prendre", "Open to all"))), ...free.map(card)) : null));
+  }]]);
+  $("lancer").hidden = started && !restart; $("pas-la").hidden = !started;
+  $("discussions").hidden = view === "plan" && (!started || restart); // the same list is already on the plan
+  const chef = $("chef").value;
+  keep($("chef"), linked.length ? linked.map((a) => [a.cle, a.nom, () => el("option", { value: a.cle }, a.nom)]) : [["", "", () => el("option", { value: "" }, tr("Relie d’abord une discussion", "Link a conversation first"))]]);
+  if (chef && linked.some((a) => a.cle === chef)) $("chef").value = chef;
+  $("lancer").querySelector(".envoyer").disabled = !linked.length;
+  $("finies").hidden = !done.length || !started || restart;
+  keep($("finies").querySelector("ul"), [...done].reverse().map((t) => [t.id, t.note, () => el("li", {}, ball(t.agent), el("div", {}, el("b", {}, ...inline(t.titre.split("\n")[0])), el("div", { className: "corps" }, ...rich(t.note)), el("small", {}, `T${t.id}, ${name(t.agent)}, ${hour(t.le)}`)))]));
+}
+function newTask() {
+  $("quoi").value = $("zone").value = $("erreur-tache").textContent = "";
+  $("pour").replaceChildren(el("option", { value: "" }, tr("La première qui est libre", "Whoever is free first")), ...data.agents.filter((a) => a.place).map((a) => el("option", { value: a.cle }, a.nom)));
+  $("ajout").showModal();
+}
+
+function list(id, rows) { $(id).hidden = !rows.length; $(id).querySelector("ul").replaceChildren(...rows); }
+function draw() {
+  if (view === null) {
+    show(data.but || data.taches.length || !data.messages.length ? "plan" : "fil");
+    document.querySelector(`[name=mode][value=${data.agents.some((a) => a.place) ? "later" : "now"}]`).checked = true;
+  }
+  drawPlan();
+  const box = innerWidth > 860 ? $("fil") : document.scrollingElement, end = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  keep($("salles"), [...data.salles.map((s) => [s.cle, JSON.stringify([s, s.cle === current()]), () => {
+    const b = btn("", s.titre, () => { location.hash = s.cle; });
+    if (s.cle === current()) b.setAttribute("aria-current", "page");
+    if (s.attend) b.append(el("i", { title: tr("On t’attend ici", "Someone waits for you here") }, String(s.attend)));
+    return b;
+  }]), ["+", "", () => btn("", tr("+ Nouvelle salle", "+ New room"), newRoom)]]);
+  drawTo(); drawTable();
+
+  const mine = me(), rounds = new Map(data.messages.filter((m) => m.de === mine && m.direct && m.question).map((m) => [m.id, []]));
+  const rows = data.messages.filter((m) => { const q = rounds.get(m.re); if (q && m.direct && !m.question) { q.push(m); return false; } return true; });
+  const hit = (m) => (m.texte + " " + name(m.de)).toLowerCase().includes(find);
+  const shown = rows.filter((m) => !find || hit(m) || (rounds.get(m.id) ?? []).some(hit));
+  const calls = [...data.encours, ...data.echecs], ready = data.agents.map((a) => [a.nom, a.appel]);
+  keep($("fil"), shown.length ? shown.map((m) => {
+    const got = rounds.get(m.id);
+    return [m.id, JSON.stringify([open.has(m.id), got && [got.map((x) => [x.id, open.has(x.id)]), calls.filter((c) => c.id === m.id), ready]]), () => got ? round(m, got) : row(m)];
+  }) : [["vide", find + JSON.stringify(ready), () => find ? el("p", {}, tr(`Rien ne parle de « ${find} » ici.`, `Nothing here mentions “${find}”.`)) : welcome()]]);
+
+  const line = (w) => { const b = btn("", "", () => go(w.id)); b.append(el("b", {}, w.a === mine ? name(w.de) : `${name(w.de)} ${tr("attend", "waits for")} ${name(w.a)}`), el("br"), w.texte); return el("li", {}, b); };
+  const forMe = data.attentes.filter((w) => w.a === mine);
+  list("pourmoi", forMe.map(line));
+  list("attentes", data.attentes.filter((w) => w.a !== mine && !rounds.has(w.id)).map(line));
+  list("zones", data.zones.map((z) => el("li", {}, el("b", {}, z.zone), el("br"), `${name(z.agent)}, ${z.quoi}`)));
+  $("discussions").querySelector("small").textContent = tr(`${data.agents.filter((a) => a.place).length} sur ${data.agents.length}`, `${data.agents.filter((a) => a.place).length} of ${data.agents.length}`);
+  keep($("discussions").querySelector("ul"), data.agents.map((a) => [a.cle, JSON.stringify(a), () => linkRow(a)]));
+  $("supprimer").hidden = current() === "principale";
+  document.title = (forMe.length ? `(${forMe.length}) ` : "") + data.titre;
+
+  const top = data.messages.at(-1)?.id ?? 0;
+  if (seen) for (const k of new Set(data.messages.filter((m) => m.id > seen).map((m) => m.de))) { const s = spots()[k]; if (s) knock(k, (50 - s[0]) * .5, k === mine ? -22 : 20); }
+  seen = top;
+  // A new question stays in sight while its answers come in beneath it.
+  const newest = shown.at(-1), asked = newest && rounds.has(newest.id) && $("m" + newest.id);
+  if (view === "plan") { first = false; return; }
+  if (first && asked) asked.scrollIntoView({ block: "start" });
+  else if (shown.length && (first || (end && !asked))) box.scrollTop = box.scrollHeight;
+  first = false;
+}
+function show(which) {
+  view = which; document.querySelector(`[name=vue][value=${which}]`).checked = true;
+  $("plan").hidden = which !== "plan"; $("fil").hidden = $("ecrire").hidden = $("chercher").hidden = which === "plan";
+}
+async function invite(a, button) {
+  await navigator.clipboard.writeText(tr(
+    `Lis ${data.guide}, puis rejoins la salle « ${current()} » en tant que ${a.cle} (commande : rejoindre ${a.cle} --salle ${current()}). Ensuite, envoie un message à tous pour dire que tu es là${a.sonnette ? "" : `, puis lance « attendre ${a.cle} » en tâche de fond : elle te prévient dès qu’un message ou une tâche t’attend`}.`,
+    `Read ${data.guide}, then join the room "${current()}" as ${a.cle} (command: join ${a.cle} --room ${current()}). Then send a message to all to say you are here${a.sonnette ? "" : `, and run "wait ${a.cle}" in the background: it tells you as soon as a message or a task is waiting for you`}.`));
+  button.textContent = tr("Copié : colle-le dans sa discussion", "Copied: paste it into its conversation");
+}
+function newRoom() {
+  $("sujet").value = ""; $("erreur-salle").textContent = "";
+  $("membres").replaceChildren($("membres").firstElementChild, ...data.tous_agents.map((a) => el("label", {}, el("input", { type: "checkbox", value: a.cle, checked: true }), a.nom)));
+  $("nouvelle").showModal();
+}
+document.querySelectorAll("[name=vue]").forEach((r) => { r.onchange = () => { show(r.value); first = r.value === "fil"; draw(); }; });
+$("pas-la").onclick = () => { restart = false; draw(); };
+$("lancer").onsubmit = async (e) => {
+  e.preventDefault(); $("erreur-travail").textContent = "";
+  try { await send("/travail", { agent: $("chef").value, texte: $("but").value, dossier: $("dossier").value }); restart = false; $("but").value = ""; await tick(); }
+  catch (x) { $("erreur-travail").textContent = x.message; }
+};
+$("annuler-tache").onclick = () => $("ajout").close();
+$("ajout").querySelector("form").onsubmit = async (e) => {
+  e.preventDefault();
+  try { await send("/tache", { texte: $("quoi").value, agent: $("pour").value, zone: $("zone").value }); $("ajout").close(); await tick(); }
+  catch (x) { $("erreur-tache").textContent = x.message; }
+};
+$("supprimer").onclick = async () => {
+  if (!confirm(tr(`Supprimer la salle « ${data.titre} » ? Elle part dans le dossier « corbeille » de la Salle, avec ses messages.`, `Delete the room “${data.titre}”? It moves to La Salle’s “corbeille” folder, with its messages.`))) return;
+  try { await send("/ranger", {}); location.hash = "principale"; } catch (x) { alert(x.message); }
+};
+$("annuler").onclick = () => $("nouvelle").close();
+$("nouvelle").querySelector("form").onsubmit = async (e) => {
+  e.preventDefault();
+  try { location.hash = await send("/creer", { titre: $("sujet").value, agents: [...$("membres").querySelectorAll(":checked")].map((c) => c.value) }); $("nouvelle").close(); }
+  catch (x) { $("erreur-salle").textContent = x.message; }
+};
+// Each room has its own address, so two can stay open side by side.
+onhashchange = () => { data = null; last = ""; first = true; seen = 0; to = new Set(["tous"]); open = new Set(); find = $("chercher").value = ""; $("fil").replaceChildren(); re = null; cut = restart = false; view = null; tick(); };
+async function tick() {
+  try {
+    const asked = current(), r = await fetch(`/api?salle=${asked}`), text = await r.text();
+    if (r.status === 404 && asked !== "principale") { location.hash = "principale"; return; }
+    if (text === last || asked !== current()) return;
+    last = text; data = JSON.parse(text);
+  } catch { $("erreur").textContent = gone; last = ""; return; }
+  if ($("erreur").textContent.startsWith(gone)) $("erreur").textContent = "";
+  draw();
+}
+function add(files) { for (const f of files) { if (!f.type.startsWith("image/")) continue; const r = new FileReader(); r.onload = () => { if (images.length < 6) images.push(r.result); count(); }; r.readAsDataURL(f); } }
+function count() { $("nombre").replaceChildren(...(images.length ? [`${images.length} image${images.length > 1 ? "s" : ""} `, btn("lien", tr("Retirer", "Remove"), () => { images = []; count(); })] : [])); }
+const grow = () => { const t = $("texte"); t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
+$("photo").onclick = () => $("fichier").click();
+$("fichier").onchange = (e) => { add(e.target.files); e.target.value = ""; };
+$("texte").onpaste = (e) => add(e.clipboardData.files);
+$("texte").oninput = grow;
+$("texte").onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("ecrire").requestSubmit(); };
+$("chercher").oninput = (e) => { find = e.target.value.trim().toLowerCase(); if (data) draw(); };
+$("reponse").lastElementChild.onclick = free;
+document.querySelectorAll("[name=mode]").forEach((r) => { r.onchange = () => drawTo(); });
+$("ecrire").onsubmit = async (e) => {
+  e.preventDefault(); const texte = $("texte").value.trim(), button = e.target.querySelector(".envoyer");
+  if (!data || button.disabled || (!texte && !images.length)) return;
+  button.disabled = true; $("erreur").textContent = "";
+  try {
+    await send("/dire", { a: [...to].join(","), texte, re: subject(), images, maintenant: !later(), question: later() && $("question").checked });
+    $("texte").value = ""; grow(); images = []; $("question").checked = false; count(); re = null; cut = false; first = true; await tick();
+  } catch (x) { $("erreur").textContent = tr(`Pas envoyé : ${x.message}`, `Not sent: ${x.message}`); } finally { button.disabled = false; if (data) drawTo(); }
+};
+$("discussions").open = innerWidth > 860;
+tick(); setInterval(tick, 1500);
+setInterval(() => document.querySelectorAll("[data-depuis]").forEach((n) => { n.textContent = since(Number(n.dataset.depuis)); }), 1000);
+</script>
+</body>
+</html>
